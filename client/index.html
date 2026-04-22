@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChessMind — Intelligent Chess Platform</title>
+  <meta name="description" content="Play chess against AI or friends with real-time coaching, move analysis, and tactical training powered by Stockfish and AI." />
+  <meta property="og:title" content="ChessMind — Intelligent Chess Platform" />
+  <meta property="og:description" content="AI-powered chess with real-time coaching, move classification, and multiplayer" />
+  <meta property="og:type" content="website" />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- Socket.IO client -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <!-- Main CSS -->
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- ═══════════════════════════════════════════════
+       LANDING / MODE SELECTOR SCREEN
+  ═══════════════════════════════════════════════ -->
+  <div id="screen-menu" class="screen active">
+    <div class="menu-bg">
+      <div class="menu-particles" id="menu-particles"></div>
+    </div>
+    <div class="menu-container">
+      <div class="menu-logo">
+        <div class="logo-icon">♟</div>
+        <div class="logo-text">
+          <h1>ChessMind</h1>
+          <p>Intelligent Chess Platform</p>
+        </div>
+      </div>
+
+      <div class="menu-cards">
+        <button class="mode-card" id="btn-vs-computer" data-mode="computer">
+          <div class="mode-card-icon">🤖</div>
+          <div class="mode-card-title">vs Computer</div>
+          <div class="mode-card-desc">Play against Stockfish engine with AI coaching</div>
+          <div class="mode-card-levels">
+            <span class="level-badge">Beginner</span>
+            <span class="level-badge">Intermediate</span>
+            <span class="level-badge">Master</span>
+          </div>
+        </button>
+
+        <button class="mode-card" id="btn-vs-local" data-mode="local">
+          <div class="mode-card-icon">👥</div>
+          <div class="mode-card-title">Local 2-Player</div>
+          <div class="mode-card-desc">Pass & play on one device with move analysis</div>
+          <div class="mode-card-badge">No internet needed</div>
+        </button>
+
+        <button class="mode-card" id="btn-vs-online" data-mode="online">
+          <div class="mode-card-icon">🌐</div>
+          <div class="mode-card-title">Online Multiplayer</div>
+          <div class="mode-card-desc">Create a room and challenge a friend online</div>
+          <div class="mode-card-badge">Real-time sync</div>
+        </button>
+      </div>
+
+      <!-- Difficulty selector (shown for computer mode) -->
+      <div id="difficulty-selector" class="difficulty-selector hidden">
+        <h3>Select Difficulty</h3>
+        <div class="difficulty-grid">
+          <button class="diff-btn" data-depth="3" data-name="Beginner">🌱 Beginner</button>
+          <button class="diff-btn" data-depth="8" data-name="Intermediate">⚡ Intermediate</button>
+          <button class="diff-btn active" data-depth="12" data-name="Advanced">🔥 Advanced</button>
+          <button class="diff-btn" data-depth="18" data-name="Master">👑 Master</button>
+        </div>
+        <button id="btn-start-computer" class="btn-primary">Start Game</button>
+      </div>
+
+      <!-- Online room panel -->
+      <div id="online-panel" class="online-panel hidden">
+        <div class="online-tabs">
+          <button class="tab-btn active" id="tab-create">Create Room</button>
+          <button class="tab-btn" id="tab-join">Join Room</button>
+        </div>
+        <div id="tab-create-content" class="tab-content active">
+          <button id="btn-create-room" class="btn-primary">Create New Room</button>
+          <div id="room-code-display" class="room-code-display hidden">
+            <p>Share this code with your friend:</p>
+            <div class="room-code" id="room-code-value"></div>
+            <button id="btn-copy-code" class="btn-secondary">📋 Copy Code</button>
+            <div class="waiting-indicator">
+              <div class="spinner"></div>
+              <span>Waiting for opponent...</span>
+            </div>
+          </div>
+        </div>
+        <div id="tab-join-content" class="tab-content">
+          <input type="text" id="join-code-input" class="code-input" placeholder="Enter room code (e.g. AB12CD34)" maxlength="8" />
+          <button id="btn-join-room" class="btn-primary">Join Game</button>
+          <p id="join-error" class="error-text hidden"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       MAIN GAME SCREEN
+  ═══════════════════════════════════════════════ -->
+  <div id="screen-game" class="screen">
+
+    <!-- Top Navigation Bar -->
+    <nav class="game-nav" id="game-nav">
+      <div class="nav-left">
+        <button id="btn-back-menu" class="nav-btn" title="Back to menu">←</button>
+        <div class="nav-logo">♟ ChessMind</div>
+        <div class="game-mode-badge" id="game-mode-badge">vs Computer</div>
+      </div>
+      <div class="nav-center">
+        <div class="game-status" id="game-status">White to move</div>
+      </div>
+      <div class="nav-right">
+        <button id="btn-flip-board" class="nav-btn" title="Flip board">⇅</button>
+        <button id="btn-request-hint" class="nav-btn hint-btn" title="Get hint">💡 Hint</button>
+        <button id="btn-resign" class="nav-btn danger-btn" title="Resign">🏳 Resign</button>
+      </div>
+    </nav>
+
+    <!-- Main Game Layout -->
+    <main class="game-layout" id="game-layout">
+
+      <!-- Left: Player info (Black, top) -->
+      <div class="player-bar top" id="player-black">
+        <div class="player-avatar black-avatar">♚</div>
+        <div class="player-info">
+          <span class="player-name" id="black-name">Black</span>
+          <span class="player-rating">●●●</span>
+        </div>
+        <div class="captured-pieces" id="captured-by-white"></div>
+        <div class="clock" id="clock-black">10:00</div>
+      </div>
+
+      <!-- Center: Evaluation Bar + Board -->
+      <div class="board-section">
+        <!-- Evaluation Bar -->
+        <div class="eval-bar-container" id="eval-bar-container">
+          <div class="eval-bar" id="eval-bar">
+            <div class="eval-fill white-fill" id="eval-fill" style="height: 50%"></div>
+          </div>
+          <div class="eval-score" id="eval-score">0.0</div>
+        </div>
+
+        <!-- Chess Board -->
+        <div class="board-wrapper">
+          <div class="board-coords-rank" id="coords-rank"></div>
+          <div class="chess-board" id="chess-board" role="grid" aria-label="Chess board"></div>
+          <div class="board-coords-file" id="coords-file"></div>
+        </div>
+
+        <!-- Hint overlay (ghost piece move) -->
+        <div class="hint-overlay hidden" id="hint-overlay">
+          <div class="hint-arrow" id="hint-arrow"></div>
+        </div>
+      </div>
+
+      <!-- Right: Player info (White, bottom) -->
+      <div class="player-bar bottom" id="player-white">
+        <div class="player-avatar white-avatar">♔</div>
+        <div class="player-info">
+          <span class="player-name" id="white-name">White</span>
+          <span class="player-rating">●●●</span>
+        </div>
+        <div class="captured-pieces" id="captured-by-black"></div>
+        <div class="clock" id="clock-white">10:00</div>
+      </div>
+
+      <!-- Coach Panel (Right Side) -->
+      <aside class="coach-panel" id="coach-panel">
+
+        <!-- Opening display -->
+        <div class="opening-display" id="opening-display">
+          <div class="opening-name" id="opening-name">Starting Position</div>
+          <div class="opening-eco" id="opening-eco"></div>
+        </div>
+
+        <!-- Coach Feed -->
+        <div class="coach-feed" id="coach-feed">
+          <div class="coach-message welcome-message">
+            <div class="coach-msg-icon">👋</div>
+            <div class="coach-msg-text">
+              Welcome to ChessMind! Make a move to get started. I'll analyze each move and provide real-time coaching.
+            </div>
+          </div>
+        </div>
+
+        <!-- Move List -->
+        <div class="move-list-section">
+          <div class="section-label">Move History</div>
+          <div class="move-list" id="move-list"></div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="coach-actions">
+          <button id="btn-analyze-position" class="action-btn">🔍 Analyze</button>
+          <button id="btn-suggest-move" class="action-btn primary-action">💡 Best Move</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       GAME OVER MODAL
+  ═══════════════════════════════════════════════ -->
+  <div id="modal-game-over" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-icon" id="modal-icon">🏆</div>
+      <h2 id="modal-title">Game Over</h2>
+      <p id="modal-result">White wins by checkmate!</p>
+      <div class="modal-stats" id="modal-stats"></div>
+      <div class="modal-actions">
+        <button id="btn-new-game" class="btn-primary">New Game</button>
+        <button id="btn-review-game" class="btn-secondary">Review Game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       DRAW OFFER MODAL
+  ═══════════════════════════════════════════════ -->
+  <div id="modal-draw-offer" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-icon">🤝</div>
+      <h2>Draw Offered</h2>
+      <p>Your opponent is offering a draw. Do you accept?</p>
+      <div class="modal-actions">
+        <button id="btn-accept-draw" class="btn-primary">Accept Draw</button>
+        <button id="btn-decline-draw" class="btn-secondary">Decline</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════
+       NOTIFICATION TOAST
+  ═══════════════════════════════════════════════ -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- ═══════════════════════════════════════════════
+       SCRIPTS
+  ═══════════════════════════════════════════════ -->
+  <script type="module" src="js/openings.js"></script>
+  <script type="module" src="js/stockfish.js"></script>
+  <script type="module" src="js/coach.js"></script>
+  <script type="module" src="js/board.js"></script>
+  <script type="module" src="js/multiplayer.js"></script>
+  <script type="module" src="js/app.js"></script>
+
+</body>
+</html>
